@@ -1,0 +1,33 @@
+[package]
+name = "wxarchive"
+version = "0.1.0"
+edition = "2021"
+description = "Local WeChat chat archive for macOS"
+license = "MIT"
+repository = "https://github.com/honghaifeng/wechat-archive"
+include = ["/src/", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE"]
+
+[[test]]
+name = "native_cli"
+path = "src/tests/native_cli.rs"
+
+[dependencies]
+aes = "0.8"
+anyhow = "1"
+cbc = "0.1"
+chrono = "0.4"
+clap = { version = "4.5", features = ["derive"] }
+hex = "0.4"
+html-escape = "0.2"
+md5 = "0.7"
+pbkdf2 = "0.12"
+rayon = "1"
+regex = "1"
+roxmltree = "0.21"
+rusqlite = { version = "0.38", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+walkdir = "2"
+zstd = "0.13"
