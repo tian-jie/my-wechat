@@ -22,33 +22,129 @@ fn strip_tags(input: &str) -> String {
     html_escape::decode_html_entities(&text).trim().to_owned()
 }
 
+fn node_text(node: Option<roxmltree::Node<'_, '_>>) -> String {
+    node.and_then(|node| node.text())
+        .map(|s| html_escape::decode_html_entities(s.trim()).into_owned())
+        .unwrap_or_default()
+}
+
+fn after_open_tag<'a>(input: &'a str, tag: &str) -> Option<&'a str> {
+    let open = format!("<{tag}");
+    input.match_indices(&open).find_map(|(start, _)| {
+        let rest = &input[start + open.len()..];
+        if !rest.starts_with(|c: char| c == '>' || c.is_whitespace()) {
+            return None;
+        }
+        Some(rest.split_once('>')?.1)
+    })
+}
+
+fn raw_field<'a>(input: &'a str, tag: &str) -> Option<&'a str> {
+    let close = format!("</{tag}>");
+    Some(after_open_tag(input, tag)?.split_once(&close)?.0)
+}
+
 fn field(input: &str, doc: Option<&roxmltree::Document<'_>>, tag: &str) -> String {
     if let Some(doc) = doc {
-        return doc
-            .root_element()
-            .descendants()
-            .skip(1)
-            .find(|node| node.has_tag_name(tag))
-            .and_then(|node| node.text())
-            .map(|s| html_escape::decode_html_entities(s.trim()).into_owned())
-            .unwrap_or_default();
+        return node_text(
+            doc.root_element()
+                .descendants()
+                .skip(1)
+                .find(|node| node.has_tag_name(tag)),
+        );
     }
-    let open = format!("<{tag}");
-    let close = format!("</{tag}>");
-    input
-        .match_indices(&open)
-        .find_map(|(start, _)| {
-            let rest = &input[start + open.len()..];
-            if !rest.starts_with(|c: char| c == '>' || c.is_whitespace()) {
-                return None;
-            }
-            let (_, text) = rest.split_once('>')?;
-            let (text, _) = text.split_once(&close)?;
-            Some(strip_tags(
-                &text.replace("<![CDATA[", "").replace("]]>", ""),
-            ))
-        })
+    raw_field(input, tag)
+        .map(|text| strip_tags(&text.replace("<![CDATA[", "").replace("]]>", "")))
         .unwrap_or_default()
+}
+
+fn child<'a, 'input>(
+    parent: roxmltree::Node<'a, 'input>,
+    tag: &str,
+) -> Option<roxmltree::Node<'a, 'input>> {
+    parent.children().find(|node| node.has_tag_name(tag))
+}
+
+fn app_message<'a, 'input>(
+    doc: &'a roxmltree::Document<'input>,
+) -> Option<roxmltree::Node<'a, 'input>> {
+    let root = doc.root_element();
+    if root.has_tag_name("appmsg") {
+        Some(root)
+    } else {
+        child(root, "appmsg")
+    }
+}
+
+fn quoted_app_title(input: &str) -> Option<String> {
+    if let Ok(doc) = roxmltree::Document::parse(input) {
+        return app_message(&doc).map(|app| node_text(child(app, "title")));
+    }
+    // Some snapshots have a partial wrapper but retain a complete app title.
+    let app = after_open_tag(input, "appmsg")?;
+    let app = app.split_once("</appmsg>").map_or(app, |(app, _)| app);
+    Some(field(app, None, "title"))
+}
+
+fn reference_text(refer_type: &str, content: &str) -> String {
+    if refer_type == "49" {
+        // Parse the embedded XML before decoding entities belonging to its fields.
+        let title = quoted_app_title(content).or_else(|| {
+            let decoded = html_escape::decode_html_entities(content);
+            quoted_app_title(&decoded)
+        });
+        return match title {
+            Some(title) if !title.is_empty() => title,
+            Some(_) => "[应用消息]".into(),
+            None if content.is_empty() => "[应用消息]".into(),
+            None => html_escape::decode_html_entities(content).into_owned(),
+        };
+    }
+    let label = match refer_type {
+        "3" => "[图片]",
+        "34" => "[语音]",
+        "42" => "[名片]",
+        "43" => "[视频]",
+        "47" => "[表情]",
+        "48" => "[位置]",
+        "66" => "[消息类型 66]",
+        _ => return html_escape::decode_html_entities(content).into_owned(),
+    };
+    label.into()
+}
+
+fn quote_fields(input: &str, doc: Option<&roxmltree::Document<'_>>) -> (String, String) {
+    let app = doc.and_then(app_message);
+    let (title, name, content, refer_type) = if let Some(app) = app {
+        let refer = child(app, "refermsg");
+        (
+            node_text(child(app, "title")),
+            node_text(refer.and_then(|node| child(node, "displayname"))),
+            refer
+                .and_then(|node| child(node, "content"))
+                .and_then(|node| node.text())
+                .unwrap_or_default()
+                .trim()
+                .to_owned(),
+            node_text(refer.and_then(|node| child(node, "type"))),
+        )
+    } else {
+        let app = raw_field(input, "appmsg").unwrap_or(input);
+        let refer = raw_field(app, "refermsg").unwrap_or_default();
+        (
+            field(app, None, "title"),
+            field(refer, None, "displayname"),
+            field(refer, None, "content"),
+            field(refer, None, "type"),
+        )
+    };
+    let content = reference_text(&refer_type, &content);
+    let quoted = match (name.is_empty(), content.is_empty()) {
+        (true, _) => content,
+        (_, true) => name,
+        _ => format!("{name}: {content}"),
+    };
+    (title, quoted)
 }
 
 fn attr(input: &str, doc: Option<&roxmltree::Document<'_>>, tag: &str, attr: &str) -> String {
@@ -80,7 +176,16 @@ fn attr(input: &str, doc: Option<&roxmltree::Document<'_>>, tag: &str, attr: &st
 pub(crate) fn parse(local_type: i64, input: &str) -> Message {
     let kind = local_type as u32;
     let xml = if matches!(kind, 1 | 3 | 34 | 42 | 43 | 47 | 48 | 49) && input.contains('<') {
-        roxmltree::Document::parse(input).ok()
+        // Group app messages can start with a sender line before the XML.
+        let body = if kind == 49 {
+            input
+                .split_once(":\n")
+                .filter(|(sender, _)| !sender.contains('<'))
+                .map_or(input, |(_, body)| body)
+        } else {
+            input
+        };
+        roxmltree::Document::parse(body).ok()
     } else {
         None
     };
@@ -140,7 +245,10 @@ pub(crate) fn parse(local_type: i64, input: &str) -> Message {
         49 => {
             m.title = field("title");
             let description = field("des");
-            let subtype = field("type");
+            let subtype = xml
+                .as_ref()
+                .and_then(app_message)
+                .map_or_else(|| field("type"), |app| node_text(child(app, "type")));
             match subtype.as_str() {
                 "6" => ("file", format!("[文件] {}", m.title)),
                 "5" => {
@@ -155,21 +263,10 @@ pub(crate) fn parse(local_type: i64, input: &str) -> Message {
                     )
                 }
                 "57" => {
-                    m.quoted = field("refermsg");
-                    if m.quoted.is_empty() {
-                        m.quoted = description;
-                    }
-                    (
-                        "quote",
-                        format!(
-                            "[引用] {}",
-                            if m.quoted.is_empty() {
-                                &m.title
-                            } else {
-                                &m.quoted
-                            }
-                        ),
-                    )
+                    let (title, quoted) = quote_fields(input, xml.as_ref());
+                    m.title.clone_from(&title);
+                    m.quoted = quoted;
+                    ("quote", title)
                 }
                 "33" | "36" | "51" | "3" => {
                     m.url = field("url");
@@ -212,5 +309,117 @@ mod tests {
         assert_eq!(text.url, "https://example.org/a");
         let card = parse((6_i64 << 32) + 49, "<msg><appmsg><type>5</type><title><![CDATA[A]]></title><des>B</des><url>https://example.org</url></appmsg></msg>");
         assert_eq!((card.kind, card.text.as_str()), ("link", "[链接] A\nB"));
+    }
+
+    #[test]
+    fn quote_does_not_substitute_description_or_nested_fields() {
+        let msg = parse(
+            49,
+            "<msg><appmsg><type>57</type><des>摘要</des><refermsg>\
+             <msgsource><displayname>元数据</displayname><title>旧标题</title></msgsource>\
+             <content>原文 &amp; 更多</content></refermsg></appmsg></msg>",
+        );
+        assert_eq!((msg.kind, msg.text.as_str()), ("quote", ""));
+        assert_eq!(msg.quoted, "原文 & 更多");
+
+        let msg = parse(
+            49,
+            "<msg><appmsg><type>57</type><title>回复</title><des>摘要</des></appmsg></msg>",
+        );
+        assert_eq!((msg.text.as_str(), msg.quoted.as_str()), ("回复", ""));
+    }
+
+    #[test]
+    fn quote_extracts_separate_fields_when_xml_is_malformed() {
+        let msg = parse(
+            49,
+            "<msg><appmsg><type>57</type><title>回复 & 说明</title><refermsg>\
+             <displayname>小明</displayname><content>原文</content>\
+             <msgsource>元数据</msgsource></refermsg></appmsg></msg>",
+        );
+        assert_eq!(
+            (msg.text.as_str(), msg.quoted.as_str()),
+            ("回复 & 说明", "小明: 原文")
+        );
+    }
+
+    #[test]
+    fn quote_shows_the_title_of_a_referenced_reply_instead_of_its_xml() {
+        let msg = parse(
+            49,
+            "<msg><appmsg><title>这次的回复</title><type>57</type><refermsg>\
+             <type>49</type><displayname>小明</displayname>\
+             <content>&lt;msg&gt;&lt;appmsg&gt;&lt;title&gt;上一条回复&lt;/title&gt;\
+             &lt;type&gt;57&lt;/type&gt;&lt;appattach/&gt;&lt;/appmsg&gt;&lt;/msg&gt;</content>\
+             <msgsource>元数据</msgsource></refermsg></appmsg></msg>",
+        );
+        assert_eq!((msg.kind, msg.text.as_str()), ("quote", "这次的回复"));
+        assert_eq!(msg.quoted, "小明: 上一条回复");
+    }
+
+    #[test]
+    fn group_quote_uses_outer_type_when_refermsg_comes_first() {
+        let msg = parse(
+            49,
+            "group_sender:\n<msg><appmsg><title>回复</title><refermsg>\
+             <type>3</type><content>&lt;img/&gt;</content>\
+             </refermsg><type>57</type></appmsg></msg>",
+        );
+        assert_eq!((msg.kind, msg.text.as_str()), ("quote", "回复"));
+        assert_eq!(msg.quoted, "[图片]");
+    }
+
+    #[test]
+    fn quote_uses_labels_for_non_text_references_without_hiding_plain_text() {
+        for (refer_type, expected) in [
+            (3, "[图片]"),
+            (34, "[语音]"),
+            (42, "[名片]"),
+            (43, "[视频]"),
+            (47, "[表情]"),
+            (48, "[位置]"),
+            (66, "[消息类型 66]"),
+        ] {
+            let msg = parse(
+                49,
+                &format!(
+                    "<msg><appmsg><title>回复</title><type>57</type><refermsg>\
+                     <type>{refer_type}</type><displayname>小明</displayname>\
+                     <content><![CDATA[<msg private='metadata'>]]></content>\
+                     </refermsg></appmsg></msg>"
+                ),
+            );
+            assert_eq!(msg.quoted, format!("小明: {expected}"));
+        }
+        let msg = parse(
+            49,
+            "<msg><appmsg><title>回复</title><type>57</type><refermsg>\
+             <type>1</type><content>&lt;msg&gt;这是文字&lt;/msg&gt; &amp; 更多</content>\
+             </refermsg></appmsg></msg>",
+        );
+        assert_eq!(msg.quoted, "<msg>这是文字</msg> & 更多");
+    }
+
+    #[test]
+    fn quote_recovers_app_titles_from_escaped_or_partial_xml() {
+        for (content, expected) in [
+            (
+                "<msg><appmsg><title>A &lt; B &amp; C</title></appmsg></msg>",
+                "A < B & C",
+            ),
+            ("prefix <msg><appmsg><title>保留标题</title>", "保留标题"),
+            ("<msg><appmsg><title/></appmsg></msg>", "[应用消息]"),
+            ("微信里的普通描述", "微信里的普通描述"),
+        ] {
+            let msg = parse(
+                49,
+                &format!(
+                    "<msg><appmsg><title>回复</title><type>57</type><refermsg>\
+                     <type>49</type><content><![CDATA[{content}]]></content>\
+                     </refermsg></appmsg></msg>"
+                ),
+            );
+            assert_eq!(msg.quoted, expected);
+        }
     }
 }

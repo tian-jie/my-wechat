@@ -40,6 +40,8 @@
   .body img,.body video{max-width:100%;border-radius:8px;display:block;margin-top:4px}
   .body .chip{display:inline-block;font-size:11px;color:var(--sub);background:#f3f3f5;
               border-radius:4px;padding:1px 6px;margin-right:6px;vertical-align:1px}
+  .body .quote{margin-top:4px;padding-left:8px;border-left:2px solid var(--line);
+               color:var(--sub);font-size:12px}
   .body a{color:#0b6bcb;word-break:break-all}
   .day{text-align:center;color:var(--sub);font-size:12px;margin:18px 0 12px}
   .empty{color:var(--sub);text-align:center;margin-top:60px}
@@ -95,6 +97,9 @@ function renderBody(m){
   let out = '';
   if (chips[m.kind]) out += '<span class="chip">'+chips[m.kind]+'</span>';
   out += linkify(m.text);
+  if (m.kind==='quote' && m.quoted && m.text!=='[引用] '+m.quoted) {
+    out += '<div class="quote">'+esc(m.quoted)+'</div>';
+  }
   if (m.media_path){
     const name = m.media_path.startsWith('media/') ? m.media_path.slice(6) : '';
     if (!name || name==='.' || name==='..' || /[/\\]/.test(name)) {
@@ -116,7 +121,8 @@ function renderStream(){
   const el = document.getElementById('stream');
   let rows = DATA.messages.filter(m=>!cur || m.talker===cur);
   if (kw){ const k = kw.toLowerCase();
-    rows = rows.filter(m => (m.text||'').toLowerCase().includes(k) || (m.url||'').toLowerCase().includes(k)); }
+    rows = rows.filter(m => (m.text||'').toLowerCase().includes(k) || (m.url||'').toLowerCase().includes(k)
+      || (m.kind==='quote' && (m.quoted||'').toLowerCase().includes(k))); }
   if (!rows.length){ el.innerHTML = '<div class="empty">没有匹配的消息</div>'; return; }
   let html = '', day = '';
   rows.forEach(m=>{

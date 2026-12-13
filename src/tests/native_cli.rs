@@ -114,6 +114,38 @@ fn export_keeps_colliding_message_ids_and_is_idempotent() -> Result<()> {
 }
 
 #[test]
+fn export_separates_quote_reply_from_referenced_message() -> Result<()> {
+    let fixture = Fixture::new()?;
+    let body = "group_sender:\n<msg><appmsg><title>回覆正文</title><type>57</type><refermsg>\
+                <displayname>小明</displayname><content><![CDATA[引用原文\n第二行]]></content>\
+                <msgsource>&lt;msgsource&gt;内部元数据&lt;/msgsource&gt;</msgsource>\
+                </refermsg></appmsg></msg>";
+    fixture.shard(
+        0,
+        "group_sender",
+        &[(1, (57_i64 << 32) + 49, 1_700_000_000, body)],
+    )?;
+    fixture.run(&["export", "--jobs", "1"])?;
+
+    let rows = fixture.jsonl()?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["kind"], "quote");
+    assert_eq!(rows[0]["text"], "回覆正文");
+    assert_eq!(rows[0]["quoted"], "小明: 引用原文\n第二行");
+    assert!(fixture.run(&["search", "回覆正文"])?.contains("回覆正文"));
+    let html = fs::read_to_string(fixture.workdir.join("index.html"))?;
+    let payload = html
+        .split_once("<script id=\"payload\" type=\"application/json\">")
+        .and_then(|(_, rest)| rest.split_once("</script>"))
+        .context("viewer payload not found")?
+        .0;
+    let data: Value = serde_json::from_str(payload)?;
+    assert_eq!(data["messages"][0]["text"], rows[0]["text"]);
+    assert_eq!(data["messages"][0]["quoted"], rows[0]["quoted"]);
+    Ok(())
+}
+
+#[test]
 fn media_limit_copies_at_the_boundary_and_records_the_oversized_source() -> Result<()> {
     const LIMIT: u64 = 1024 * 1024;
     let fixture = Fixture::new()?;
