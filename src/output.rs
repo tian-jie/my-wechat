@@ -158,7 +158,7 @@ fn html(
     out: &mut dyn Write,
 ) -> Result<()> {
     let mut query = db.prepare(
-        "select m.uid,m.talker,m.talker_name,m.sender_name,m.is_self,m.ts,m.kind,m.text,m.url,m.media_path,a.status
+        "select m.uid,m.talker,m.talker_name,m.sender_name,m.is_self,m.ts,m.kind,m.text,m.url,m.media_path,a.status,m.quoted
          from messages m left join media a on a.id=m.uid
          order by m.ts desc limit ?",
     )?;
@@ -170,7 +170,7 @@ fn html(
             "uid": text(row,0)?, "talker": text(row,1)?, "talker_name": text(row,2)?,
             "sender_name": text(row,3)?, "is_self": row.get::<_,i64>(4)?, "ts": ts,
             "kind": text(row,6)?, "text": text(row,7)?, "url": text(row,8)?,
-            "media_path": text(row,9)?, "media_status": text(row,10)?,
+            "media_path": text(row,9)?, "media_status": text(row,10)?, "quoted": text(row,11)?,
             "time": timestamp(ts,"%Y-%m-%d %H:%M")?
         }));
     }
