@@ -24,9 +24,14 @@ jobs:
           install -m 755 target/aarch64-apple-darwin/release/wxarchive dist/wxarchive-macos-arm64
           test "$(lipo -archs dist/wxarchive-macos-arm64)" = arm64
           dist/wxarchive-macos-arm64 --version
+          (cd dist && shasum -a 256 wxarchive-macos-arm64 > wxarchive-macos-arm64.sha256)
 
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload --repo "$GITHUB_REPOSITORY" -- "$RELEASE_TAG" dist/wxarchive-macos-arm64
+        run: |
+          gh release upload --repo "$GITHUB_REPOSITORY" -- \
+            "$RELEASE_TAG" \
+            dist/wxarchive-macos-arm64 \
+            dist/wxarchive-macos-arm64.sha256
