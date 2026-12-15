@@ -29,7 +29,7 @@
   - 启动 mac，进入系统后，打开微信，登录。
   - 用手机微信打开 【我】-->【设置】-->【聊天记录管理】-->【导入与导出】-->【导出到另一台手机或平板】，点开始，把手机上的微信聊天记录都同步到 mac 电脑上。这个很花时间，耐心一点。
 3. 解密微信聊天记录数据，导出非加密版
-  - 在 terminal 运行下面的安装命令；需要权限时会提示输入 Mac 密码。
+  - 在 terminal 运行下面的安装命令；需要权限时脚本会提示输入 Mac 密码。不要在 `curl` 前添加 `sudo`。
   ```bash
   curl -fsSL https://github.com/tian-jie/my-wechat/releases/latest/download/install.sh | sh
   ```
@@ -152,7 +152,7 @@ tianjie@3c0630025513 wxarchive_data % du -d 1 -h
 
 ## 安装和运行
 
-一条命令即可下载并校验最新 Release，然后安装到 `/usr/local/bin/wxarchive`：
+一条命令即可下载并校验最新 Release，然后安装到 `/usr/local/bin/wxarchive`。不要在 `curl` 前添加 `sudo`；脚本只会在复制到系统目录时请求权限：
 
 ```bash
 curl -fsSL https://github.com/tian-jie/my-wechat/releases/latest/download/install.sh | sh
