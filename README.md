@@ -31,7 +31,7 @@
 3. 解密微信聊天记录数据，导出非加密版
   - 在 terminal 运行下面的安装命令；需要权限时会提示输入 Mac 密码。
   ```bash
-  curl -fsSL https://raw.githubusercontent.com/tian-jie/my-wechat/main/scripts/install.sh | sh
+  curl -fsSL https://github.com/tian-jie/my-wechat/releases/latest/download/install.sh | sh
   ```
   - 打开 terminal，运行命令
   ```
@@ -155,7 +155,7 @@ tianjie@3c0630025513 wxarchive_data % du -d 1 -h
 一条命令即可下载并校验最新 Release，然后安装到 `/usr/local/bin/wxarchive`：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/tian-jie/my-wechat/main/scripts/install.sh | sh
+curl -fsSL https://github.com/tian-jie/my-wechat/releases/latest/download/install.sh | sh
 ```
 
 安装脚本只支持 Apple Silicon（M 系列）Mac，并会自动校验下载文件的 SHA-256。需要向 `/usr/local/bin` 写入时会请求 `sudo`。安装后可直接运行：
@@ -170,10 +170,10 @@ open wxarchive_data/index.html
 
 ```bash
 WXARCHIVE_INSTALL_DIR="$HOME/.local/bin" \
-  sh -c "$(curl -fsSL https://raw.githubusercontent.com/tian-jie/my-wechat/main/scripts/install.sh)"
+  sh -c "$(curl -fsSL https://github.com/tian-jie/my-wechat/releases/latest/download/install.sh)"
 
 WXARCHIVE_VERSION=0.1.0 \
-  sh -c "$(curl -fsSL https://raw.githubusercontent.com/tian-jie/my-wechat/main/scripts/install.sh)"
+  sh -c "$(curl -fsSL https://github.com/tian-jie/my-wechat/releases/latest/download/install.sh)"
 ```
 
 首次采集数据库密钥仍需要 Xcode Command Line Tools（`xcode-select --install`）提供的 LLDB，并且系统须允许 LLDB 附加微信。需要采集时，`run` 默认会重启微信。已有有效的 `keys.json` 时，可以用 `wxarchive run --no-capture` 更新归档，不尝试采集。
@@ -258,7 +258,7 @@ cargo clippy --locked --all-targets -- -D warnings
 
 测试使用合成数据和临时目录，不读取本机微信账号、密钥或聊天记录。
 
-发布 GitHub Release（不是仅推送 tag）后，GitHub Actions 会从该 Release 对应的提交构建 `wxarchive-macos-arm64`，生成 SHA-256 校验文件，并将两者上传到同一个 Release。
+发布 GitHub Release（不是仅推送 tag）后，GitHub Actions 会从该 Release 对应的提交构建 `wxarchive-macos-arm64`，并将安装脚本和 SHA-256 校验文件上传到同一个 Release。
 
 ## 许可证
 

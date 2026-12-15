@@ -29,9 +29,9 @@ tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/wxarchive-install.XXXXXX")"
 trap 'rm -rf "$tmp_dir"' EXIT HUP INT TERM
 
 echo "Downloading wxarchive ($version)..."
-curl --fail --location --silent --show-error \
+curl --http1.1 --retry 3 --retry-delay 1 --fail --location --silent --show-error \
   "$download_base/$asset" --output "$tmp_dir/$asset"
-curl --fail --location --silent --show-error \
+curl --http1.1 --retry 3 --retry-delay 1 --fail --location --silent --show-error \
   "$download_base/$asset.sha256" --output "$tmp_dir/$asset.sha256"
 
 echo "Verifying checksum..."
