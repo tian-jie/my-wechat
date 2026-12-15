@@ -46,7 +46,7 @@ chmod 755 "$tmp_dir/$asset"
 
 target="$install_dir/wxarchive"
 if mkdir -p "$install_dir" 2>/dev/null &&
-  { [ ! -e "$target" ] || [ -w "$target" ]; }; then
+  [ -w "$install_dir" ]; then
   install -m 755 "$tmp_dir/$asset" "$target"
 else
   if ! command -v sudo >/dev/null 2>&1; then
