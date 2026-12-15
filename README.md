@@ -29,7 +29,10 @@
   - 启动 mac，进入系统后，打开微信，登录。
   - 用手机微信打开 【我】-->【设置】-->【聊天记录管理】-->【导入与导出】-->【导出到另一台手机或平板】，点开始，把手机上的微信聊天记录都同步到 mac 电脑上。这个很花时间，耐心一点。
 3. 解密微信聊天记录数据，导出非加密版
-  - 下载本软件 右侧【release】，下载最新的程序，双击安装到电脑里。
+  - 在 terminal 运行下面的安装命令；需要权限时会提示输入 Mac 密码。
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/tian-jie/my-wechat/main/scripts/install.sh | sh
+  ```
   - 打开 terminal，运行命令
   ```
   wxarchive run
@@ -149,19 +152,29 @@ tianjie@3c0630025513 wxarchive_data % du -d 1 -h
 
 ## 安装和运行
 
-从 [GitHub Releases](https://github.com/honghaifeng/wechat-archive/releases/latest) 的 **Assets** 下载 `wxarchive-macos-arm64`。这是 Apple Silicon（M 系列）Mac 的独立可执行文件，无需安装 Rust/Cargo，不支持 Intel Mac。
+一条命令即可下载并校验最新 Release，然后安装到 `/usr/local/bin/wxarchive`：
 
 ```bash
-mkdir -p "$HOME/.local/bin"
-install -m 755 "$HOME/Downloads/wxarchive-macos-arm64" "$HOME/.local/bin/wxarchive"
-export PATH="$HOME/.local/bin:$PATH"
+curl -fsSL https://raw.githubusercontent.com/tian-jie/my-wechat/main/scripts/install.sh | sh
+```
 
+安装脚本只支持 Apple Silicon（M 系列）Mac，并会自动校验下载文件的 SHA-256。需要向 `/usr/local/bin` 写入时会请求 `sudo`。安装后可直接运行：
+
+```bash
 wxarchive doctor
 wxarchive run
 open wxarchive_data/index.html
 ```
 
-如果下载到了其他目录，请替换命令中的下载路径。要在新终端中直接使用 `wxarchive`，可把上面的 `export` 行加入 shell 配置，或使用 `"$HOME/.local/bin/wxarchive"`。
+也可以从 [GitHub Releases](https://github.com/tian-jie/my-wechat/releases/latest) 下载独立可执行文件，无需安装 Rust/Cargo。安装到其他目录时可设置 `WXARCHIVE_INSTALL_DIR`；要安装指定版本，可设置 `WXARCHIVE_VERSION`：
+
+```bash
+WXARCHIVE_INSTALL_DIR="$HOME/.local/bin" \
+  sh -c "$(curl -fsSL https://raw.githubusercontent.com/tian-jie/my-wechat/main/scripts/install.sh)"
+
+WXARCHIVE_VERSION=0.1.0 \
+  sh -c "$(curl -fsSL https://raw.githubusercontent.com/tian-jie/my-wechat/main/scripts/install.sh)"
+```
 
 首次采集数据库密钥仍需要 Xcode Command Line Tools（`xcode-select --install`）提供的 LLDB，并且系统须允许 LLDB 附加微信。需要采集时，`run` 默认会重启微信。已有有效的 `keys.json` 时，可以用 `wxarchive run --no-capture` 更新归档，不尝试采集。
 
@@ -245,7 +258,7 @@ cargo clippy --locked --all-targets -- -D warnings
 
 测试使用合成数据和临时目录，不读取本机微信账号、密钥或聊天记录。
 
-发布 GitHub Release（不是仅推送 tag）后，GitHub Actions 会从该 Release 对应的提交构建 `wxarchive-macos-arm64` 并上传到同一个 Release。
+发布 GitHub Release（不是仅推送 tag）后，GitHub Actions 会从该 Release 对应的提交构建 `wxarchive-macos-arm64`，生成 SHA-256 校验文件，并将两者上传到同一个 Release。
 
 ## 许可证
 
